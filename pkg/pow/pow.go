@@ -1,12 +1,14 @@
 package pow
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"math/rand"
+	"strings"
 )
 
-const difficulty = 2 // Количество ведущих нулей в хэше, указывающее на сложность задачи
+const difficulty = 3
 
 type PoW interface {
 	GenerateChallenge() (string, string)
@@ -15,14 +17,20 @@ type PoW interface {
 
 type PoWImpl struct{}
 
+// GenerateChallenge creates an unpredictable challenge seed using crypto/rand.
 func (p PoWImpl) GenerateChallenge() (string, string) {
-	seed := fmt.Sprintf("%d", rand.Int63())
-	return seed, fmt.Sprintf("%0*d", difficulty, 0)
+	seedBytes := make([]byte, 24)
+	if _, err := rand.Read(seedBytes); err != nil {
+		panic(fmt.Errorf("generate proof-of-work challenge: %w", err))
+	}
+	return hex.EncodeToString(seedBytes), strings.Repeat("0", difficulty)
 }
 
+// VerifyPoW checks that SHA-256(seed + proof) has the required leading zeroes.
 func (p PoWImpl) VerifyPoW(seed, proof string) bool {
-	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(seed+proof)))
-	expectedPrefix := fmt.Sprintf("%0*d", difficulty, 0)
-	fmt.Printf("Verifying proof: %s | Expected prefix: %s | Hash: %s\n", proof, expectedPrefix, hash)
-	return hash[:difficulty] == expectedPrefix
+	if seed == "" || proof == "" || len(proof) > 128 {
+		return false
+	}
+	sum := sha256.Sum256([]byte(seed + proof))
+	return strings.HasPrefix(hex.EncodeToString(sum[:]), strings.Repeat("0", difficulty))
 }
