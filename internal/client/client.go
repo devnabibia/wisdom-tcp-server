@@ -11,36 +11,51 @@ import (
 	"github.com/Zmey56/wisdom-tcp-server/pkg/pow"
 )
 
+const clientTimeout = 30 * time.Second
+
 func StartClient(conn net.Conn) {
-	message, _ := bufio.NewReader(conn).ReadString('\n')
-	fmt.Println("Received:", message)
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(clientTimeout))
+	reader := bufio.NewReader(conn)
+
+	message, err := reader.ReadString('\n')
+	if err != nil {
+		fmt.Printf("Read challenge: %v\n", err)
+		return
+	}
+	fmt.Print("Received: ", message)
 
 	parts := strings.Fields(message)
-	if len(parts) < 3 {
+	if len(parts) != 6 || parts[0] != "Solve" || parts[1] != "PoW:" || parts[3] != "with" || parts[4] != "prefix" {
 		fmt.Println("Invalid challenge format received")
 		return
 	}
 	seed := parts[2]
-
 	proof := solvePoW(seed)
+	if proof == "" {
+		fmt.Println("Unable to solve challenge")
+		return
+	}
+	if _, err := fmt.Fprintf(conn, "%s\n", proof); err != nil {
+		fmt.Printf("Send proof: %v\n", err)
+		return
+	}
 
-	_, _ = conn.Write([]byte(proof + "\n"))
-	time.Sleep(100 * time.Millisecond) // Небольшая задержка для синхронизации
-
-	response, _ := bufio.NewReader(conn).ReadString('\n')
-	fmt.Println("Server response:", response)
+	response, err := reader.ReadString('\n')
+	if err != nil {
+		fmt.Printf("Read server response: %v\n", err)
+		return
+	}
+	fmt.Print("Server response: ", response)
 }
 
 func solvePoW(seed string) string {
-	var proof int
 	powImpl := pow.PoWImpl{}
-
-	for {
-		proofStr := strconv.Itoa(proof)
+	for proof := uint64(0); proof < ^uint64(0); proof++ {
+		proofStr := strconv.FormatUint(proof, 10)
 		if powImpl.VerifyPoW(seed, proofStr) {
-			fmt.Printf("Proof found: %s\n", proofStr)
 			return proofStr
 		}
-		proof++
 	}
+	return ""
 }
