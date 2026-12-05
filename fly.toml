@@ -1,0 +1,14 @@
+app = "wisdom-tcp-server-change-this"
+
+[build]
+  dockerfile = "cmd/server/Dockerfile"
+
+[env]
+  TCP_ADDR = "0.0.0.0:8080"
+
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+
+  [[services.ports]]
+    port = 8080

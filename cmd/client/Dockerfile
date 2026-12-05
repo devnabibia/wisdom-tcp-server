@@ -1,9 +1,12 @@
-FROM golang:1.22-alpine
-
-WORKDIR /app
+FROM golang:1.22-alpine AS builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/client ./cmd/client
 
-RUN go build -o client cmd/client/main.go
-EXPOSE 8080
-
-CMD ["./client"]
+FROM alpine:3.20
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=builder /out/client /usr/local/bin/client
+USER app
+ENTRYPOINT ["/usr/local/bin/client"]
