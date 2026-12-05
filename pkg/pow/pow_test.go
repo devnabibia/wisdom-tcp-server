@@ -15,7 +15,7 @@ func TestGenerateChallenge(t *testing.T) {
 	if seed1 == seed2 {
 		t.Fatal("challenge seeds must be unpredictable and unique")
 	}
-	if prefix1 != strings.Repeat("0", difficulty) || prefix2 != prefix1 {
+	if prefix1 != strings.Repeat("0", defaultDifficulty) || prefix2 != prefix1 {
 		t.Fatalf("unexpected challenge prefix: %q", prefix1)
 	}
 }
@@ -59,4 +59,15 @@ func fmtInt(i int) string {
 		i /= 10
 	}
 	return string(b[n:])
+}
+
+func TestConfigurableDifficulty(t *testing.T) {
+	impl := PoWImpl{Difficulty: 4}
+	_, prefix := impl.GenerateChallenge()
+	if prefix != "0000" {
+		t.Fatalf("prefix = %q, want 0000", prefix)
+	}
+	if got := (PoWImpl{Difficulty: 99}).difficulty(); got != defaultDifficulty {
+		t.Fatalf("invalid difficulty = %d, want default %d", got, defaultDifficulty)
+	}
 }
