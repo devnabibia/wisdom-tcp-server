@@ -29,7 +29,7 @@ Terminal 2:
 go run ./cmd/client
 ```
 
-The TCP listener defaults to `:8080`. The metrics/health listener defaults to `:9090`.
+The TCP listener defaults to `:8080`. The metrics/health listener defaults to `127.0.0.1:9090` so it is not publicly exposed by default. Set `METRICS_ADDR=0.0.0.0:9090` only when you intentionally want it reachable outside the container, and protect it with network controls.
 
 - `http://localhost:9090/healthz` — liveness response.
 - `http://localhost:9090/metrics` — Prometheus text exposition.
@@ -77,7 +77,7 @@ Build and run the server:
 
 ```bash
 docker build -t wisdom-tcp-server -f cmd/server/Dockerfile .
-docker run --rm -p 8080:8080 -p 9090:9090 wisdom-tcp-server
+docker run --rm -p 8080:8080 -p 9090:9090 -e METRICS_ADDR=0.0.0.0:9090 wisdom-tcp-server
 ```
 
 Or use Docker Compose:
