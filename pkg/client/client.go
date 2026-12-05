@@ -96,6 +96,10 @@ func FetchWisdom(ctx context.Context, cfg Config) (string, error) {
 		fields[3] != "with" || fields[4] != "prefix" {
 		return "", fmt.Errorf("invalid challenge: %q", strings.TrimSpace(line))
 	}
+	seed := fields[2]
+	if len(seed) == 0 || len(seed) > 128 {
+		return "", errors.New("server supplied an invalid challenge seed")
+	}
 	prefix := fields[5]
 	if len(prefix) < 1 || len(prefix) > maxDifficulty || strings.Trim(prefix, "0") != "" {
 		return "", errors.New("server supplied an invalid proof-of-work difficulty")
