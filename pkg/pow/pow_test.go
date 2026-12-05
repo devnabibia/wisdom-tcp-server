@@ -39,7 +39,10 @@ func TestVerifyPoW(t *testing.T) {
 	if impl.VerifyPoW(seed, strings.Repeat("x", 129)) {
 		t.Fatal("expected oversized proof to be rejected")
 	}
-	if impl.VerifyPoW(strings.Repeat("s", 129), proof) {\n\t\tt.Fatal("expected oversized seed to be rejected")\n\t}\n\tif impl.VerifyPoW("", proof) {
+	if impl.VerifyPoW(strings.Repeat("s", 129), proof) {
+		t.Fatal("expected oversized seed to be rejected")
+	}
+	if impl.VerifyPoW("", proof) {
 		t.Fatal("expected empty seed to be rejected")
 	}
 }
