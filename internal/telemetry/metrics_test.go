@@ -11,7 +11,11 @@ func TestMetricsAndHealthEndpoints(t *testing.T) {
 	m.Accepted()
 	m.Completed()
 	m.Rejected()
-	for path, want := range map[string]string{"/healthz":"ok", "/metrics":"wisdom_tcp_connections_accepted_total 1"} {
+
+	for path, want := range map[string]string{
+		"/healthz": "ok",
+		"/metrics": "wisdom_tcp_connections_accepted_total 1",
+	} {
 		rec := httptest.NewRecorder()
 		m.Handler().ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
