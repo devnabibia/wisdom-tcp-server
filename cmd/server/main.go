@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"log"
 	"net"
@@ -64,7 +65,11 @@ func main() {
 		<-stop
 		log.Println("Shutting down TCP server...")
 		_ = listener.Close()
-		_ = metricsServer.Shutdown(nil)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := metricsServer.Shutdown(ctx); err != nil {
+			log.Printf("metrics shutdown: %v", err)
+		}
 	}()
 
 	var clients sync.WaitGroup
