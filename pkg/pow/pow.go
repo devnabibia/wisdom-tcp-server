@@ -28,7 +28,7 @@ func (p PoWImpl) GenerateChallenge() (string, string) {
 
 // VerifyPoW checks that SHA-256(seed + proof) has the required leading zeroes.
 func (p PoWImpl) VerifyPoW(seed, proof string) bool {
-	if seed == "" || proof == "" || len(proof) > 128 {
+	if seed == "" || proof == "" || len(seed) > 128 || len(proof) > 128 {
 		return false
 	}
 	sum := sha256.Sum256([]byte(seed + proof))
