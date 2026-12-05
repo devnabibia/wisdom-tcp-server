@@ -49,7 +49,7 @@ func main() {
 	metrics := &telemetry.Metrics{}
 
 	metricsAddr := os.Getenv("METRICS_ADDR")
-	if metricsAddr == "" { metricsAddr = ":9090" }
+	if metricsAddr == "" { metricsAddr = "127.0.0.1:9090" }
 	metricsServer := &http.Server{Addr: metricsAddr, Handler: metrics.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		log.Printf("health and Prometheus metrics listening on %s", metricsAddr)
