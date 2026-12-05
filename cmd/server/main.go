@@ -64,6 +64,10 @@ func main() {
 		difficulty = 3
 	}
 	srv := server.NewServer(pow.PoWImpl{Difficulty: difficulty}, wisdom.WisdomImpl{})
+	srv.AuthToken = os.Getenv("CLIENT_TOKEN")
+	if srv.AuthToken != "" {
+		log.Println("client token authentication enabled")
+	}
 	limiter := server.NewConnectionLimiter(
 		envInt("MAX_CONNECTIONS", 256),
 		envInt("MAX_CONNECTIONS_PER_IP", 8),
