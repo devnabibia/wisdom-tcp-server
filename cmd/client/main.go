@@ -1,13 +1,13 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
-	"net"
 	"os"
 	"time"
 
-	"github.com/Zmey56/wisdom-tcp-server/internal/client"
+	"github.com/Zmey56/wisdom-tcp-server/pkg/client"
 )
 
 func main() {
@@ -16,21 +16,24 @@ func main() {
 		addr = "127.0.0.1:8080"
 	}
 
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	var conn net.Conn
-	var err error
-	serverName := os.Getenv("TLS_SERVER_NAME")
-	if serverName != "" {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
+	var tlsConfig *tls.Config
+	if serverName := os.Getenv("TLS_SERVER_NAME"); serverName != "" {
+		tlsConfig = &tls.Config{
 			ServerName: serverName,
 			MinVersion: tls.VersionTLS12,
-		})
-	} else {
-		conn, err = dialer.Dial("tcp", addr)
+		}
 	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	defer cancel()
+	quote, err := client.FetchWisdom(ctx, client.Config{
+		Address:   addr,
+		Token:     os.Getenv("TCP_CLIENT_TOKEN"),
+		TLSConfig: tlsConfig,
+	})
 	if err != nil {
-		fmt.Printf("Connect to %s: %v\n", addr, err)
+		fmt.Fprintf(os.Stderr, "Wisdom TCP client: %v\n", err)
 		os.Exit(1)
 	}
-	client.StartClient(conn)
+	fmt.Printf("Server wisdom: %s\n", quote)
 }
