@@ -21,17 +21,26 @@ import (
 
 func envInt(key string, fallback int) int {
 	value := os.Getenv(key)
-	if value == "" { return fallback }
+	if value == "" {
+		return fallback
+	}
 	n, err := strconv.Atoi(value)
-	if err != nil || n < 1 { log.Printf("invalid %s=%q; using %d", key, value, fallback); return fallback }
+	if err != nil || n < 1 {
+		log.Printf("invalid %s=%q; using %d", key, value, fallback)
+		return fallback
+	}
 	return n
 }
 
 func main() {
 	addr := os.Getenv("TCP_ADDR")
-	if addr == "" { addr = ":8080" }
+	if addr == "" {
+		addr = ":8080"
+	}
 	listener, err := net.Listen("tcp", addr)
-	if err != nil { log.Fatalf("start TCP server: %v", err) }
+	if err != nil {
+		log.Fatalf("start TCP server: %v", err)
+	}
 
 	certFile, keyFile := os.Getenv("TLS_CERT_FILE"), os.Getenv("TLS_KEY_FILE")
 	if (certFile == "") != (keyFile == "") {
@@ -39,18 +48,32 @@ func main() {
 	}
 	if certFile != "" {
 		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-		if err != nil { log.Fatalf("load TLS certificate: %v", err) }
-		listener = tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+		if err != nil {
+			log.Fatalf("load TLS certificate: %v", err)
+		}
+		listener = tls.NewListener(listener, &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+		})
 		log.Println("TLS enabled (minimum TLS 1.2)")
 	}
 
 	srv := server.NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
-	limiter := server.NewConnectionLimiter(envInt("MAX_CONNECTIONS", 256), envInt("MAX_CONNECTIONS_PER_IP", 8))
+	limiter := server.NewConnectionLimiter(
+		envInt("MAX_CONNECTIONS", 256),
+		envInt("MAX_CONNECTIONS_PER_IP", 8),
+	)
 	metrics := &telemetry.Metrics{}
 
 	metricsAddr := os.Getenv("METRICS_ADDR")
-	if metricsAddr == "" { metricsAddr = "127.0.0.1:9090" }
-	metricsServer := &http.Server{Addr: metricsAddr, Handler: metrics.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	if metricsAddr == "" {
+		metricsAddr = "127.0.0.1:9090"
+	}
+	metricsServer := &http.Server{
+		Addr:              metricsAddr,
+		Handler:           metrics.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	go func() {
 		log.Printf("health and Prometheus metrics listening on %s", metricsAddr)
 		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
