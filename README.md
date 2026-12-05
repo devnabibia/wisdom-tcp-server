@@ -85,3 +85,34 @@ The current difficulty is intentionally conservative for local demonstration. Be
 ## Security note
 
 PoW is one abuse-resistance layer, not a complete DDoS defense. Public deployments should also use network-level filtering, connection limits, monitoring, and an upstream DDoS-protection provider. Raw TCP services cannot be deployed as ordinary static sites or HTTP-only serverless functions.
+
+## Deploy as a public TCP service
+
+This application speaks **raw TCP**, not HTTP. Deploy it to a platform that supports public TCP services; an ordinary Render web service, static site, or HTTP-only serverless function will not expose this protocol correctly.
+
+A Fly.io deployment configuration is provided in `fly.toml`.
+
+1. Install the Fly CLI and authenticate with `fly auth login`.
+2. Change the placeholder `app` name in `fly.toml` to a globally unique Fly app name.
+3. Create the app and deploy:
+
+   ```bash
+   fly apps create YOUR_UNIQUE_APP_NAME
+   fly deploy
+   ```
+
+4. Inspect the assigned public addresses:
+
+   ```bash
+   fly ips list
+   ```
+
+5. Connect a client using the reachable public IP and TCP port 8080:
+
+   ```bash
+   TCP_SERVER_ADDR=YOUR_PUBLIC_IP:8080 go run ./cmd/client
+   ```
+
+The Fly service is configured for raw TCP pass-through. For clients that require IPv4, allocate a dedicated IPv4 address using `fly ips allocate-v4`; Fly's shared IPv4 proxy does not route unencrypted raw TCP. IPv6-capable clients can use the app's public IPv6 address. Check Fly's current pricing before allocating paid networking resources.
+
+**Security:** this example protocol is plaintext and is intended for demonstration. Do not send secrets or sensitive data over it. For a production public service, add TLS, connection/rate limits, monitoring, and appropriate network protections.
