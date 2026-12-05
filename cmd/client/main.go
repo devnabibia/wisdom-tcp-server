@@ -12,7 +12,10 @@ import (
 
 func main() {
 	addr := os.Getenv("TCP_SERVER_ADDR")
-	if addr == "" { addr = "127.0.0.1:8080" }
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	var conn net.Conn
 	var err error
