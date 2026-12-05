@@ -1,0 +1,14 @@
+services:
+  wisdom-tcp-server:
+    build:
+      context: .
+      dockerfile: cmd/server/Dockerfile
+    environment:
+      TCP_ADDR: "0.0.0.0:8080"
+      METRICS_ADDR: "0.0.0.0:9090"
+      MAX_CONNECTIONS: "256"
+      MAX_CONNECTIONS_PER_IP: "8"
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    restart: unless-stopped
