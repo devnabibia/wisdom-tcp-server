@@ -31,6 +31,6 @@ jobs:
       - name: Run vet
         run: go vet ./...
       - name: Build server image for integration tests
-        run: docker build -t wisdom-tcp-server -f cmd/server/Dockerfile .
+        run: docker build -t word-of-wisdom-server -f cmd/server/Dockerfile .
       - name: Run TCP integration tests
         run: go test -tags=integration ./internal/server
