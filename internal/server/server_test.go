@@ -1,3 +1,5 @@
+//go:build integration
+
 package server
 
 import (
@@ -7,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/testcontainers/testcontainers-go"
@@ -16,7 +19,8 @@ import (
 )
 
 func TestHandleConnection(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
 
 	req := testcontainers.ContainerRequest{
 		Image:        "word-of-wisdom-server",
@@ -31,58 +35,47 @@ func TestHandleConnection(t *testing.T) {
 		Started:          true,
 	})
 	assert.NoError(t, err)
+	if err != nil {
+		return
+	}
 	defer serverContainer.Terminate(ctx)
 
 	host, err := serverContainer.Host(ctx)
 	assert.NoError(t, err)
+	if err != nil { return }
 	port, err := serverContainer.MappedPort(ctx, "8080")
 	assert.NoError(t, err)
+	if err != nil { return }
 
-	serverAddr := net.JoinHostPort(host, port.Port())
-	t.Log("Connecting to server at:", serverAddr)
-
-	conn, err := net.Dial("tcp", serverAddr)
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port.Port()), 5*time.Second)
 	assert.NoError(t, err)
+	if err != nil { return }
 	defer conn.Close()
 
 	reader := bufio.NewReader(conn)
 	challengeMsg, err := reader.ReadString('\n')
 	assert.NoError(t, err)
-	t.Log("Received challenge from server:", challengeMsg)
+	if err != nil { return }
 	assert.Contains(t, challengeMsg, "Solve PoW:")
 
 	seed := extractSeed(challengeMsg)
-	t.Log("Extracted seed:", seed)
-
 	proof := solvePoW(seed)
-	t.Log("Generated proof:", proof)
-
 	_, err = conn.Write([]byte(proof + "\n"))
 	assert.NoError(t, err)
-
 	response, err := reader.ReadString('\n')
 	assert.NoError(t, err)
-	t.Log("Received response from server:", response)
 	assert.Equal(t, "Here is your wisdom: Mocked wisdom quote for testing.\n", response)
 }
 
 func extractSeed(msg string) string {
 	parts := strings.Fields(msg)
-	if len(parts) < 3 {
-		return ""
-	}
+	if len(parts) < 3 { return "" }
 	return parts[2]
 }
 
 func solvePoW(seed string) string {
-	var proof int
-	powImpl := pow.PoWImpl{}
-
-	for {
-		proofStr := strconv.Itoa(proof)
-		if powImpl.VerifyPoW(seed, proofStr) {
-			return proofStr
-		}
-		proof++
+	for proof := 0; ; proof++ {
+		candidate := strconv.Itoa(proof)
+		if (pow.PoWImpl{}).VerifyPoW(seed, candidate) { return candidate }
 	}
 }
