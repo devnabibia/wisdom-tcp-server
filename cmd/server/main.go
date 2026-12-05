@@ -3,6 +3,10 @@ package main
 import (
 	"log"
 	"net"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 
 	"github.com/Zmey56/wisdom-tcp-server/internal/server"
 	"github.com/Zmey56/wisdom-tcp-server/pkg/pow"
@@ -10,21 +14,41 @@ import (
 )
 
 func main() {
-	listener, err := net.Listen("tcp", ":8080")
-	if err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+	addr := os.Getenv("TCP_ADDR")
+	if addr == "" {
+		addr = ":8080"
 	}
-	defer listener.Close()
-	log.Println("Server is listening on port 8080...")
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("start TCP server: %v", err)
+	}
+	log.Printf("Wisdom TCP server listening on %s", listener.Addr())
 
-	// Создаем сервер с реальными реализациями PoW и Wisdom
 	srv := server.NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		log.Println("Shutting down TCP listener...")
+		_ = listener.Close()
+	}()
 
+	var clients sync.WaitGroup
+	defer clients.Wait()
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			continue
+			if ne, ok := err.(net.Error); ok && ne.Temporary() {
+				log.Printf("temporary accept error: %v", err)
+				continue
+			}
+			log.Printf("TCP listener stopped: %v", err)
+			return
 		}
-		go srv.HandleConnection(conn)
+		clients.Add(1)
+		go func() {
+			defer clients.Done()
+			srv.HandleConnection(conn)
+		}()
 	}
 }
