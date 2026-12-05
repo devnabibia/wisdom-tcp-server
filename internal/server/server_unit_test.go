@@ -1,0 +1,94 @@
+package server
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Zmey56/wisdom-tcp-server/pkg/pow"
+	"github.com/Zmey56/wisdom-tcp-server/pkg/wisdom"
+)
+
+func TestHandleConnectionValidProofReturnsWisdom(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+
+	srv := NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
+	done := make(chan struct{})
+	go func() {
+		srv.HandleConnection(serverConn)
+		close(done)
+	}()
+
+	if err := clientConn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(clientConn)
+	challenge, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read challenge: %v", err)
+	}
+
+	fields := strings.Fields(challenge)
+	if len(fields) != 6 {
+		t.Fatalf("unexpected challenge: %q", challenge)
+	}
+	proof := solveTestPoW(fields[2])
+	if _, err := fmt.Fprintln(clientConn, proof); err != nil {
+		t.Fatalf("send proof: %v", err)
+	}
+
+	response, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read wisdom response: %v", err)
+	}
+	if !strings.HasPrefix(response, "Here is your wisdom: ") {
+		t.Fatalf("unexpected response: %q", response)
+	}
+	<-done
+}
+
+func TestHandleConnectionRejectsInvalidProof(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+
+	srv := NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
+	done := make(chan struct{})
+	go func() {
+		srv.HandleConnection(serverConn)
+		close(done)
+	}()
+
+	if err := clientConn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(clientConn)
+	if _, err := reader.ReadString('\n'); err != nil {
+		t.Fatalf("read challenge: %v", err)
+	}
+	if _, err := fmt.Fprintln(clientConn, "not-a-valid-proof"); err != nil {
+		t.Fatalf("send invalid proof: %v", err)
+	}
+
+	response, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read rejection: %v", err)
+	}
+	if strings.TrimSpace(response) != "Invalid PoW." {
+		t.Fatalf("unexpected rejection: %q", response)
+	}
+	<-done
+}
+
+func solveTestPoW(seed string) string {
+	for proof := uint64(0); ; proof++ {
+		candidate := strconv.FormatUint(proof, 10)
+		if (pow.PoWImpl{}).VerifyPoW(seed, candidate) {
+			return candidate
+		}
+	}
+}
