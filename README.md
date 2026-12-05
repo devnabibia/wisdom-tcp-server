@@ -41,7 +41,7 @@ The TCP listener defaults to `:8080`. The metrics/health listener defaults to `1
 | `TCP_ADDR` | `:8080` | TCP listen address |
 | `METRICS_ADDR` | `:9090` | HTTP health/metrics listen address |
 | `MAX_CONNECTIONS` | `256` | Maximum simultaneous TCP connections |
-| `MAX_CONNECTIONS_PER_IP` | `8` | Maximum simultaneous connections from one IP |
+| `MAX_CONNECTIONS_PER_IP` | `8` | Maximum simultaneous connections from one IP |\n| `POW_DIFFICULTY` | `3` | Leading zeroes required in the SHA-256 proof (1–6) |
 | `TLS_CERT_FILE` | unset | Server TLS certificate PEM; enable TLS together with key |
 | `TLS_KEY_FILE` | unset | Server TLS private key PEM |
 | `TLS_SERVER_NAME` | unset | Client-side TLS server name; enables TLS client mode |
