@@ -36,7 +36,7 @@ func (s *Server) HandleConnection(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(connectionTimeout))
 
-	reader := bufio.NewReaderSize(conn, maxProofLength+2)
+	reader := bufio.NewReaderSize(conn, maxTokenLength+2)
 	if s.AuthToken != "" {
 		if _, err := fmt.Fprintln(conn, "AUTH_REQUIRED"); err != nil {
 			log.Printf("write auth prompt: %v", err)
