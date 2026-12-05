@@ -92,3 +92,75 @@ func solveTestPoW(seed string) string {
 		}
 	}
 }
+
+func TestHandleConnectionTokenAuthentication(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+
+	srv := NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
+	srv.AuthToken = "test-secret"
+	done := make(chan struct{})
+	go func() {
+		srv.HandleConnection(serverConn)
+		close(done)
+	}()
+
+	if err := clientConn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(clientConn)
+	prompt, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(prompt) != "AUTH_REQUIRED" {
+		t.Fatalf("auth prompt = %q, err = %v", prompt, err)
+	}
+	if _, err := fmt.Fprintln(clientConn, "test-secret"); err != nil {
+		t.Fatalf("send token: %v", err)
+	}
+	result, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(result) != "AUTH_OK" {
+		t.Fatalf("auth result = %q, err = %v", result, err)
+	}
+	challenge, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read challenge: %v", err)
+	}
+	fields := strings.Fields(challenge)
+	proof := solveTestPoW(fields[2])
+	if _, err := fmt.Fprintln(clientConn, proof); err != nil {
+		t.Fatalf("send proof: %v", err)
+	}
+	response, err := reader.ReadString('\n')
+	if err != nil || !strings.HasPrefix(response, "Here is your wisdom: ") {
+		t.Fatalf("wisdom response = %q, err = %v", response, err)
+	}
+	<-done
+}
+
+func TestHandleConnectionRejectsWrongToken(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+
+	srv := NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
+	srv.AuthToken = "correct-secret"
+	done := make(chan struct{})
+	go func() {
+		srv.HandleConnection(serverConn)
+		close(done)
+	}()
+
+	if err := clientConn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(clientConn)
+	if _, err := reader.ReadString('\n'); err != nil {
+		t.Fatalf("read auth prompt: %v", err)
+	}
+	if _, err := fmt.Fprintln(clientConn, "wrong-secret"); err != nil {
+		t.Fatalf("send token: %v", err)
+	}
+	result, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(result) != "AUTH_FAILED" {
+		t.Fatalf("auth result = %q, err = %v", result, err)
+	}
+	<-done
+}

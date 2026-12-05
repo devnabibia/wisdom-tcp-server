@@ -1,66 +1,104 @@
 # Wisdom TCP Server
 
-A concurrent Go TCP server that returns a random quote after a client solves a SHA-256 Proof-of-Work (PoW) challenge. The challenge-response step raises the cost of automated connection abuse.
+A Go TCP service that challenges connecting clients with a SHA-256 Proof-of-Work (PoW) puzzle before returning a random wisdom quote. It is a practical example of a custom network protocol with bounded resource use, optional TLS, and operational telemetry.
 
-## Features
+## Capabilities
 
-- Cryptographically random challenge seeds
-- SHA-256 proof-of-work verification
-- Concurrent TCP client handling
-- Per-connection read/write deadlines
-- Bounded proof input
-- Graceful listener shutdown on SIGINT/SIGTERM
-- Configurable listen address
+- Concurrent TCP request handling with connection deadlines and bounded proof input.
+- Cryptographically random challenge seeds and SHA-256 PoW verification.
+- Global and per-IP concurrent connection limits.
+- Optional TLS 1.2+ for encrypted client/server traffic.
+- Graceful shutdown on SIGINT/SIGTERM.
+- HTTP health endpoint and Prometheus-format metrics on a separate listener.
+- Docker and Docker Compose support.
+- Unit, integration, race, fuzz, and benchmark coverage.
 
-## Requirements
-
-- Go 1.22+
-- Docker (optional)
+PoW is an abuse-resistance mechanism, **not authentication or complete DDoS protection**. Use network-level filtering and upstream DDoS protection for public deployments.
 
 ## Run locally
 
-Start the server:
+Terminal 1:
 
 ```bash
 go run ./cmd/server
 ```
 
-The server listens on `:8080` by default. Override it with `TCP_ADDR`:
-
-```bash
-TCP_ADDR=127.0.0.1:9090 go run ./cmd/server
-```
-
-In another terminal, run the client:
+Terminal 2:
 
 ```bash
 go run ./cmd/client
 ```
 
-## Docker
+The TCP listener defaults to `:8080`. The metrics/health listener defaults to `127.0.0.1:9090` so it is not publicly exposed by default. Set `METRICS_ADDR=0.0.0.0:9090` only when you intentionally want it reachable outside the container, and protect it with network controls.
+
+- `http://localhost:9090/healthz` — liveness response.
+- `http://localhost:9090/metrics` — Prometheus text exposition.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `TCP_ADDR` | `:8080` | TCP listen address |
+| `METRICS_ADDR` | `:9090` | HTTP health/metrics listen address |
+| `MAX_CONNECTIONS` | `256` | Maximum simultaneous TCP connections |
+| `MAX_CONNECTIONS_PER_IP` | `8` | Maximum simultaneous connections from one IP |\n| `POW_DIFFICULTY` | `3` | Leading zeroes required in the SHA-256 proof (1–6) |
+| `TLS_CERT_FILE` | unset | Server TLS certificate PEM; enable TLS together with key |
+| `TLS_KEY_FILE` | unset | Server TLS private key PEM |
+| `TLS_SERVER_NAME` | unset | Client-side TLS server name; enables TLS client mode |\n| `CLIENT_TOKEN` | unset | Optional server-side shared client token |\n| `TCP_CLIENT_TOKEN` | unset | Client-side token matching `CLIENT_TOKEN` |
+| `TCP_SERVER_ADDR` | `127.0.0.1:8080` | Client target host and port |
+| `MOCK_WISDOM_QUOTE` | unset | Deterministic quote override for tests |
+
+When `CLIENT_TOKEN` is set, the server requires the matching `TCP_CLIENT_TOKEN` from each client before issuing a challenge. Use a long, random token and TLS together; token authentication alone does not encrypt traffic.\n\nTLS is enabled on the server only when both certificate and key paths are supplied. The client enables TLS when `TLS_SERVER_NAME` is set and verifies the server certificate using the system trust store. Use a certificate whose SAN matches that server name. Do not disable certificate verification in production.
+
+Example server:
+
+```bash
+TCP_ADDR=0.0.0.0:8080 \
+TLS_CERT_FILE=/run/secrets/server.crt \
+TLS_KEY_FILE=/run/secrets/server.key \
+MAX_CONNECTIONS=200 \
+MAX_CONNECTIONS_PER_IP=5 \
+go run ./cmd/server
+```
+
+Example client:
+
+```bash
+TCP_SERVER_ADDR=your-host.example:8080 \
+TLS_SERVER_NAME=your-host.example \
+go run ./cmd/client
+```
+
+Keep the metrics listener on a private interface or restrict it with a firewall. It is intentionally unauthenticated and should not be exposed as a public management API.
+
+## Go client SDK\n\nImport `github.com/Zmey56/wisdom-tcp-server/pkg/client` and call `client.FetchWisdom(ctx, client.Config{Address: "host:port", Token: "optional-token"})`. Set `TLSConfig` to a `*tls.Config` to enable certificate-verified TLS. The SDK applies a timeout, follows the challenge difficulty advertised by the server, and returns the quote or a descriptive error.\n\n## Docker
 
 Build and run the server:
 
 ```bash
 docker build -t wisdom-tcp-server -f cmd/server/Dockerfile .
-docker run --rm -p 8080:8080 wisdom-tcp-server
+docker run --rm -p 8080:8080 -p 9090:9090 -e METRICS_ADDR=0.0.0.0:9090 wisdom-tcp-server
 ```
 
-Build the client image:
+Or use Docker Compose:
 
 ```bash
-docker build -t wisdom-tcp-client -f cmd/client/Dockerfile .
+docker compose up --build
 ```
 
-The client container must be given a reachable TCP server address; `localhost` inside a container refers to that container, not the host.
+The Compose configuration publishes both TCP and metrics ports for local development. Restrict port 9090 before using it on a public host.
 
-## Tests
+## Tests and benchmarks
 
 ```bash
 go test ./...
+go test -race ./...
+go vet ./...
+go test ./pkg/pow -run=^$ -fuzz=FuzzVerifyPoW -fuzztime=10s
+go test ./pkg/pow -run=^$ -bench=.
 ```
 
-The integration test in `internal/server` uses Testcontainers and therefore requires Docker. Run it separately when Docker is available:
+The Testcontainers integration suite requires Docker:
 
 ```bash
 go test -tags=integration ./internal/server
@@ -68,67 +106,17 @@ go test -tags=integration ./internal/server
 
 ## Protocol
 
-1. Server sends `Solve PoW: <seed> with prefix <zeros>`.
-2. Client finds a decimal proof such that SHA-256(`seed + proof`) starts with the required zeroes.
-3. Client sends the proof followed by a newline.
-4. Server returns a quote or rejects the proof.
+1. The server sends `Solve PoW: <seed> with prefix <zeros>`.
+2. The client searches for a decimal proof where SHA-256(`seed + proof`) has the required leading zeroes.
+3. The client sends the proof followed by a newline.
+4. The server returns a quote or rejects the proof.
 
-The current difficulty is intentionally conservative for local demonstration. Benchmark and tune it against your expected client hardware and traffic before exposing the service publicly.
+The current PoW difficulty is intentionally conservative for demonstration. Benchmark on expected client hardware before changing it. Do not use this protocol as a substitute for identity, authorization, or application-level abuse controls.
 
-## Configuration
+## Deployment
 
-| Variable | Default | Description |
-|---|---|---|
-| `TCP_ADDR` | `:8080` | TCP listen address |
-| `MOCK_WISDOM_QUOTE` | empty | Override quote for tests |
+This application speaks **raw TCP**, not HTTP. Use a host/platform that supports public TCP forwarding. An ordinary static site or HTTP-only serverless function cannot serve this protocol.
 
-## Security note
+For Railway, expose the service's internal TCP port 8080 using Railway TCP Proxy and connect with the exact generated host and port. Keep the metrics listener private. For Fly.io, review the included `fly.toml` and platform-specific TCP/IPv4 requirements before allocating paid networking resources.
 
-PoW is one abuse-resistance layer, not a complete DDoS defense. Public deployments should also use network-level filtering, connection limits, monitoring, and an upstream DDoS-protection provider. Raw TCP services cannot be deployed as ordinary static sites or HTTP-only serverless functions.
-
-## Deploy as a public TCP service
-
-This application speaks **raw TCP**, not HTTP. Deploy it to a platform that supports public TCP services; an ordinary Render web service, static site, or HTTP-only serverless function will not expose this protocol correctly.
-
-A Fly.io deployment configuration is provided in `fly.toml`.
-
-1. Install the Fly CLI and authenticate with `fly auth login`.
-2. Change the placeholder `app` name in `fly.toml` to a globally unique Fly app name.
-3. Create the app and deploy:
-
-   ```bash
-   fly apps create YOUR_UNIQUE_APP_NAME
-   fly deploy
-   ```
-
-4. Inspect the assigned public addresses:
-
-   ```bash
-   fly ips list
-   ```
-
-5. Connect a client using the reachable public IP and TCP port 8080:
-
-   ```bash
-   TCP_SERVER_ADDR=YOUR_PUBLIC_IP:8080 go run ./cmd/client
-   ```
-
-The Fly service is configured for raw TCP pass-through. For clients that require IPv4, allocate a dedicated IPv4 address using `fly ips allocate-v4`; Fly's shared IPv4 proxy does not route unencrypted raw TCP. IPv6-capable clients can use the app's public IPv6 address. Check Fly's current pricing before allocating paid networking resources.
-
-**Security:** this example protocol is plaintext and is intended for demonstration. Do not send secrets or sensitive data over it. For a production public service, add TLS, connection/rate limits, monitoring, and appropriate network protections.
-
-## Railway deployment
-
-Railway supports a public TCP Proxy for non-HTTP protocols.
-
-1. Create a Railway project from this GitHub repository and deploy the `build/production-hardening` branch.
-2. Railway will build the root `Dockerfile`.
-3. In the service variables, set `TCP_ADDR=0.0.0.0:8080`.
-4. In the service Settings, open Networking → TCP Proxy and expose internal port `8080`.
-5. Railway will provide a public hostname and proxy port. Use that exact endpoint with the client:
-
-   ```bash
-   TCP_SERVER_ADDR=HOSTNAME:PROXY_PORT go run ./cmd/client
-   ```
-
-Do not use the ordinary HTTP domain for this raw TCP client. Use the host and port generated by TCP Proxy. See the [Railway TCP Proxy guide](https://docs.railway.com/networking/tcp-proxy).
+See [SECURITY.md](SECURITY.md) for the deployment security baseline.
