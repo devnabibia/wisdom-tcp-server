@@ -42,20 +42,28 @@ func TestHandleConnection(t *testing.T) {
 
 	host, err := serverContainer.Host(ctx)
 	assert.NoError(t, err)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	port, err := serverContainer.MappedPort(ctx, "8080")
 	assert.NoError(t, err)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port.Port()), 5*time.Second)
 	assert.NoError(t, err)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	defer conn.Close()
 
 	reader := bufio.NewReader(conn)
 	challengeMsg, err := reader.ReadString('\n')
 	assert.NoError(t, err)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	assert.Contains(t, challengeMsg, "Solve PoW:")
 
 	seed := extractSeed(challengeMsg)
@@ -69,13 +77,17 @@ func TestHandleConnection(t *testing.T) {
 
 func extractSeed(msg string) string {
 	parts := strings.Fields(msg)
-	if len(parts) < 3 { return "" }
+	if len(parts) < 3 {
+		return ""
+	}
 	return parts[2]
 }
 
 func solvePoW(seed string) string {
 	for proof := 0; ; proof++ {
 		candidate := strconv.Itoa(proof)
-		if (pow.PoWImpl{}).VerifyPoW(seed, candidate) { return candidate }
+		if (pow.PoWImpl{}).VerifyPoW(seed, candidate) {
+			return candidate
+		}
 	}
 }
