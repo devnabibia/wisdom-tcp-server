@@ -71,7 +71,7 @@ go run ./cmd/client
 
 Keep the metrics listener on a private interface or restrict it with a firewall. It is intentionally unauthenticated and should not be exposed as a public management API.
 
-## Docker
+## Go client SDK\n\nImport `github.com/Zmey56/wisdom-tcp-server/pkg/client` and call `client.FetchWisdom(ctx, client.Config{Address: "host:port", Token: "optional-token"})`. Set `TLSConfig` to a `*tls.Config` to enable certificate-verified TLS. The SDK applies a timeout, follows the challenge difficulty advertised by the server, and returns the quote or a descriptive error.\n\n## Docker
 
 Build and run the server:
 
