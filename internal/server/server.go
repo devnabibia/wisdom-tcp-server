@@ -2,7 +2,9 @@ package server
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"strings"
@@ -38,12 +40,16 @@ func (s *Server) HandleConnection(conn net.Conn) {
 	}
 
 	reader := bufio.NewReaderSize(conn, maxProofLength+2)
-	proof, err := reader.ReadString('\n')
+	proofLine, err := reader.ReadSlice('\n')
 	if err != nil {
-		log.Printf("read proof from %s: %v", conn.RemoteAddr(), err)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			_, _ = fmt.Fprintln(conn, "Invalid PoW.")
+		} else if !errors.Is(err, io.EOF) {
+			log.Printf("read proof from %s: %v", conn.RemoteAddr(), err)
+		}
 		return
 	}
-	proof = strings.TrimSpace(proof)
+	proof := strings.TrimSpace(string(proofLine))
 	if len(proof) == 0 || len(proof) > maxProofLength {
 		_, _ = fmt.Fprintln(conn, "Invalid PoW.")
 		return
