@@ -39,16 +39,21 @@ The TCP listener defaults to `:8080`. The metrics/health listener defaults to `1
 | Variable | Default | Purpose |
 |---|---:|---|
 | `TCP_ADDR` | `:8080` | TCP listen address |
-| `METRICS_ADDR` | `:9090` | HTTP health/metrics listen address |
+| `METRICS_ADDR` | `127.0.0.1:9090` | HTTP health/metrics listen address |
 | `MAX_CONNECTIONS` | `256` | Maximum simultaneous TCP connections |
-| `MAX_CONNECTIONS_PER_IP` | `8` | Maximum simultaneous connections from one IP |\n| `POW_DIFFICULTY` | `3` | Leading zeroes required in the SHA-256 proof (1–6) |
+| `MAX_CONNECTIONS_PER_IP` | `8` | Maximum simultaneous connections from one IP |
+| `POW_DIFFICULTY` | `3` | Leading zeroes required in the SHA-256 proof (1–6) |
 | `TLS_CERT_FILE` | unset | Server TLS certificate PEM; enable TLS together with key |
 | `TLS_KEY_FILE` | unset | Server TLS private key PEM |
-| `TLS_SERVER_NAME` | unset | Client-side TLS server name; enables TLS client mode |\n| `CLIENT_TOKEN` | unset | Optional server-side shared client token |\n| `TCP_CLIENT_TOKEN` | unset | Client-side token matching `CLIENT_TOKEN` |
+| `TLS_SERVER_NAME` | unset | Client-side TLS server name; enables TLS client mode |
+| `CLIENT_TOKEN` | unset | Optional server-side shared client token |
+| `TCP_CLIENT_TOKEN` | unset | Client-side token matching `CLIENT_TOKEN` |
 | `TCP_SERVER_ADDR` | `127.0.0.1:8080` | Client target host and port |
 | `MOCK_WISDOM_QUOTE` | unset | Deterministic quote override for tests |
 
-When `CLIENT_TOKEN` is set, the server requires the matching `TCP_CLIENT_TOKEN` from each client before issuing a challenge. Use a long, random token and TLS together; token authentication alone does not encrypt traffic.\n\nTLS is enabled on the server only when both certificate and key paths are supplied. The client enables TLS when `TLS_SERVER_NAME` is set and verifies the server certificate using the system trust store. Use a certificate whose SAN matches that server name. Do not disable certificate verification in production.
+When `CLIENT_TOKEN` is set, the server requires the matching `TCP_CLIENT_TOKEN` from each client before issuing a challenge. Use a long, random token and TLS together; token authentication alone does not encrypt traffic.
+
+TLS is enabled on the server only when both certificate and key paths are supplied. The client enables TLS when `TLS_SERVER_NAME` is set and verifies the server certificate using the system trust store. Use a certificate whose SAN matches that server name. Do not disable certificate verification in production.
 
 Example server:
 
@@ -71,7 +76,11 @@ go run ./cmd/client
 
 Keep the metrics listener on a private interface or restrict it with a firewall. It is intentionally unauthenticated and should not be exposed as a public management API.
 
-## Go client SDK\n\nImport `github.com/Zmey56/wisdom-tcp-server/pkg/client` and call `client.FetchWisdom(ctx, client.Config{Address: "host:port", Token: "optional-token"})`. Set `TLSConfig` to a `*tls.Config` to enable certificate-verified TLS. The SDK applies a timeout, follows the challenge difficulty advertised by the server, and returns the quote or a descriptive error.\n\n## Docker
+## Go client SDK
+
+Import `github.com/Zmey56/wisdom-tcp-server/pkg/client` and call `client.FetchWisdom(ctx, client.Config{Address: "host:port", Token: "optional-token"})`. Set `TLSConfig` to a `*tls.Config` to enable certificate-verified TLS. The SDK applies a timeout, follows the challenge difficulty advertised by the server, and returns the quote or a descriptive error.
+
+## Docker
 
 Build and run the server:
 
