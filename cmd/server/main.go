@@ -58,7 +58,12 @@ func main() {
 		log.Println("TLS enabled (minimum TLS 1.2)")
 	}
 
-	srv := server.NewServer(pow.PoWImpl{}, wisdom.WisdomImpl{})
+	difficulty := envInt("POW_DIFFICULTY", 3)
+	if difficulty > 6 {
+		log.Printf("POW_DIFFICULTY=%d exceeds maximum 6; using 3", difficulty)
+		difficulty = 3
+	}
+	srv := server.NewServer(pow.PoWImpl{Difficulty: difficulty}, wisdom.WisdomImpl{})
 	limiter := server.NewConnectionLimiter(
 		envInt("MAX_CONNECTIONS", 256),
 		envInt("MAX_CONNECTIONS_PER_IP", 8),
