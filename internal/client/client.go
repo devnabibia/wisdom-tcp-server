@@ -26,12 +26,18 @@ func StartClient(conn net.Conn) {
 	fmt.Print("Received: ", message)
 
 	parts := strings.Fields(message)
-	if len(parts) != 6 || parts[0] != "Solve" || parts[1] != "PoW:" || parts[3] != "with" || parts[4] != "prefix" {
+	if len(parts) != 6 || parts[0] != "Solve" || parts[1] != "PoW:" ||
+		parts[3] != "with" || parts[4] != "prefix" {
 		fmt.Println("Invalid challenge format received")
 		return
 	}
-	seed := parts[2]
-	proof := solvePoW(seed)
+	seed, prefix := parts[2], parts[5]
+	if len(prefix) < 1 || len(prefix) > 6 || strings.Trim(prefix, "0") != "" {
+		fmt.Println("Invalid challenge difficulty received")
+		return
+	}
+
+	proof := solvePoW(seed, len(prefix))
 	if proof == "" {
 		fmt.Println("Unable to solve challenge")
 		return
@@ -49,8 +55,8 @@ func StartClient(conn net.Conn) {
 	fmt.Print("Server response: ", response)
 }
 
-func solvePoW(seed string) string {
-	powImpl := pow.PoWImpl{}
+func solvePoW(seed string, difficulty int) string {
+	powImpl := pow.PoWImpl{Difficulty: difficulty}
 	for proof := uint64(0); proof < ^uint64(0); proof++ {
 		proofStr := strconv.FormatUint(proof, 10)
 		if powImpl.VerifyPoW(seed, proofStr) {
